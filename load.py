@@ -314,6 +314,36 @@ def decrypt_and_unzip(key):
     util.crypt_f(key, "./releases/zpds.bin", out_zip)
     run("unzip -o %s -d %s" % (out_zip, RAM_DIR))
 
+def patch_circadian_datetime():
+    util_py = os.path.join(RAM_DIR, "util.py")
+    try:
+        with open(util_py, "r") as f:
+            contents = f.read()
+    except Exception as e:
+        print("circadian datetime patch skipped: %s" % e, file=sys.stderr)
+        return
+
+    old = (
+        "    t6 = datetime.datetime.now(t4).replace(hour=1)\n"
+        "    t5.date = t6\n"
+    )
+    new = (
+        "    t6 = datetime.datetime.now(t4).replace(hour=1, minute=0, second=0, microsecond=0)\n"
+        "    t5.date = t6.astimezone(pytz.utc).replace(tzinfo=None)\n"
+    )
+
+    if old not in contents:
+        if new in contents:
+            print("circadian datetime patch already present", file=sys.stderr)
+        else:
+            print("circadian datetime patch skipped: expected block not found", file=sys.stderr)
+        return
+
+    with open(util_py, "w") as f:
+        f.write(contents.replace(old, new, 1))
+
+    print("applied circadian datetime patch", file=sys.stderr)
+
 def main():
     print("Load binary started.", file=sys.stderr)
     print("testing stdout", file=sys.stdout)
@@ -323,6 +353,7 @@ def main():
 
     prepare_ramdisk()
     decrypt_and_unzip(key)
+    patch_circadian_datetime()
 
     os.execlp("sh", "sh", "hue/zpds/run.sh")
 
